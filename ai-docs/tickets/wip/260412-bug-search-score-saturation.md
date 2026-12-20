@@ -1,8 +1,16 @@
 ---
 title: "Investigate search score saturation — all results return score 1.0"
+related:
+  261220-refactor-fastembed-qwen3-embedder: superseding fix — root cause resolved via backend replacement (fastembed Qwen3), not Options A–D
 ---
 
 # Investigate search score saturation — all results return score 1.0
+
+**Superseded (2026-12-20):** root cause is confirmed above, but the fix
+will be a backend replacement rather than Options A–D. See
+`261220-refactor-fastembed-qwen3-embedder` (in `todo/`). This ticket
+stays in `wip/` until that ticket lands; its Investigation section
+remains the evidence record.
 
 ## Background
 
