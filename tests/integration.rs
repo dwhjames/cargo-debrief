@@ -795,9 +795,9 @@ fn index_data_round_trip_with_git_states() {
         .expect("load_index")
         .expect("expected Some — just saved");
 
-    // Version field must be 8 after round-trip
+    // Version field must be 9 after round-trip
     // (We can't directly access `version` since it's private, but the fact
-    // that load_index returned Some means version == INDEX_VERSION == 8.)
+    // that load_index returned Some means version == INDEX_VERSION == 9.)
 
     // Verify git_states survived the round-trip
     assert_eq!(

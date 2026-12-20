@@ -35,14 +35,13 @@ src/
   main.rs       — CLI entrypoint (clap): rebuild-index, search, overview, config
   lib.rs        — module re-exports
   config.rs     — 3-layer config resolution (local → project → global → default)
-  deps.rs       — Dependency discovery (cargo metadata, BFS root-dep)
   service.rs    — DebriefService trait + InProcessService + DaemonClient + Service enum dispatch
   chunk.rs      — Chunk data model (Chunk, ChunkMetadata, ChunkKind, ChunkType, Visibility)
   chunker/      — Chunker trait + RustChunker (tree-sitter AST-aware chunking)
     mod.rs      — Chunker trait definition
     rust.rs     — RustChunker: two-pass AST walk, impl aggregation, dual text generation
   git.rs        — Git file tracking (head_commit, changed_files via Command shellout)
-  store.rs      — Index serialization (IndexData + DepsIndexData, bincode + versioned header)
+  store.rs      — Index serialization (IndexData, bincode + versioned header)
   embedder.rs   — fastembed Qwen3 embedding: ModelRegistry, Embedder (load, embed_batch, NaN guard)
   search.rs     — Vector search: SearchIndex (hnsw_rs ANN + symbol-name metadata boosting)
   daemon.rs     — Daemon process lifecycle, PID management, idle timeout, binary identity guard
@@ -61,7 +60,7 @@ Single binary — daemon runs as `cargo debrief daemon`, not a separate executab
 
 - **CLI-first with per-workspace daemon**: Primary interface is CLI.
   Per-workspace daemon lazy-spawned on first use, ~3 min idle expiry.
-  Holds ONNX session + HNSW index in memory (eliminates 2-4s startup).
+  Holds Embedder + HNSW index in memory (eliminates 2-4s startup).
   Temp-file-based RPC for sandbox compatibility.
 - **No external DB**: vectors stored in-memory as `Vec<[f32; N]>`, serialized
   to disk with bincode (versioned format).
@@ -108,6 +107,7 @@ cargo run -- daemon status                           # check daemon
 |-------|---------|---------|----------------|
 | Unit tests | `src/*.rs` `#[cfg(test)]` | No | Module internals: config merge, chunker AST, store round-trip, model registry, HNSW search with fake vectors |
 | Offline integration | `tests/integration.rs` | No | Cross-module boundaries with mock embedder: chunker→store round-trip, search with mock embeddings, config multi-layer merge, git→chunker pipeline |
+| Offline integration | `tests/integration_multi_language_sources.rs` | No | Multi-language (Rust + C/C++) source indexing |
 | Network integration | `tests/integration_network.rs` | Yes (~0.6B model download, cached) | Real fastembed embedder + search, chunker→embedder compatibility, semantic search quality smoke tests |
 
 Network tests download `Qwen/Qwen3-Embedding-0.6B` on first run to the HF cache (`HF_HOME`, else `FASTEMBED_CACHE_DIR`, else `~/.cache/huggingface/hub`). Cached after first download. Skip with `CARGO_DEBRIEF_SKIP_NETWORK=1`.

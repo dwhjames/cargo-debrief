@@ -41,8 +41,9 @@ related:
   cache root *directly* (the `models--…` directory sits under it, no
   `hub/` subdir is joined).
 - **Downloads are owned by fastembed** (`from_hf` pulls the model from
-  HuggingFace on first use). There is no download helper, no `tokenizers`
-  or `reqwest` dependency, and no model-file layout to keep in sync.
+  HuggingFace on first use). There is no download helper, no direct
+  `tokenizers` or `reqwest` dependency (tokenizers remains transitive
+  via fastembed), and no model-file layout to keep in sync.
   `from_hf` exposes no revision parameter, so the resolved snapshot hash
   is recorded in the refactor ticket's Phase 2 result instead of being
   pinned in code.
@@ -71,8 +72,10 @@ related:
   hnsw_rs, not a graceful error). The `INDEX_VERSION` bump and
   `BackendTag` mismatch check in `store.rs` enforce a rebuild when the
   backend changes.
-- `store.rs` `BackendTag::FastEmbedQwen3` is the only backend tag;
-  `current_backend()` is ungated.
+- `store.rs` `current_backend()` returns `BackendTag::FastEmbedQwen3`
+  (ungated). Legacy `Wgpu`/`OrtCpu` variants are retained only so a
+  stale index written by an old backend reports a mismatch instead of
+  decoding silently.
 
 ## Extension Points & Change Recipes
 
