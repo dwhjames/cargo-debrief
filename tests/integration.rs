@@ -788,7 +788,7 @@ fn index_data_round_trip_with_git_states() {
         },
     );
 
-    data.embedding_model = Some("nomic-embed-text-v1.5".to_string());
+    data.embedding_model = Some("qwen3-embedding-0.6b".to_string());
 
     save_index(&path, &data).expect("save_index");
     let loaded = load_index(&path)
@@ -835,7 +835,7 @@ fn index_data_round_trip_with_git_states() {
 
     assert_eq!(
         loaded.embedding_model.as_deref(),
-        Some("nomic-embed-text-v1.5")
+        Some("qwen3-embedding-0.6b")
     );
 }
 

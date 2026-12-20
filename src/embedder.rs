@@ -176,7 +176,7 @@ mod tests {
     #[test]
     fn model_registry_lookup_unknown() {
         assert!(ModelRegistry::lookup("not-a-model").is_none());
-        assert!(ModelRegistry::lookup("nomic-embed-text-v1.5").is_none());
+        assert!(ModelRegistry::lookup("retired-model-v1").is_none());
     }
 
     #[tokio::test]
