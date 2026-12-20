@@ -23,13 +23,6 @@ fn skip_if_no_network() -> bool {
     }
 }
 
-fn model_cache_dir() -> PathBuf {
-    dirs::data_dir()
-        .expect("no data dir")
-        .join("debrief")
-        .join("models")
-}
-
 // ---------------------------------------------------------------------------
 // Test source: a self-contained struct used in test 1
 // ---------------------------------------------------------------------------
@@ -83,8 +76,7 @@ async fn real_embedder_search_end_to_end() {
 
     assert!(!chunks.is_empty(), "should produce at least one chunk");
 
-    let cache_dir = model_cache_dir();
-    let embedder = Embedder::load(ModelRegistry::DEFAULT_MODEL, &cache_dir)
+    let embedder = Embedder::load(ModelRegistry::DEFAULT_MODEL)
         .await
         .expect("Embedder::load should succeed");
 
@@ -103,8 +95,8 @@ async fn real_embedder_search_end_to_end() {
     for (i, emb) in embeddings.iter().enumerate() {
         assert_eq!(
             emb.len(),
-            768,
-            "embedding[{i}] must have dimension 768, got {}",
+            1024,
+            "embedding[{i}] must have dimension 1024, got {}",
             emb.len()
         );
         let norm: f32 = emb.iter().map(|v| v * v).sum::<f32>().sqrt();
@@ -194,8 +186,7 @@ async fn real_chunker_embedder_compatibility() {
         "should have at least one chunk across all files"
     );
 
-    let cache_dir = model_cache_dir();
-    let embedder = Embedder::load(ModelRegistry::DEFAULT_MODEL, &cache_dir)
+    let embedder = Embedder::load(ModelRegistry::DEFAULT_MODEL)
         .await
         .expect("Embedder::load should succeed");
 
@@ -220,8 +211,8 @@ async fn real_chunker_embedder_compatibility() {
     for (i, emb) in all_embeddings.iter().enumerate() {
         assert_eq!(
             emb.len(),
-            768,
-            "embedding[{i}] must have dim 768, got {}",
+            1024,
+            "embedding[{i}] must have dim 1024, got {}",
             emb.len()
         );
         let norm: f32 = emb.iter().map(|v| v * v).sum::<f32>().sqrt();
@@ -246,8 +237,7 @@ async fn semantic_search_quality_smoke_test() {
     let changes = changed_files(repo_root, None).expect("changed_files should succeed");
 
     let chunker = RustChunker;
-    let cache_dir = model_cache_dir();
-    let embedder = Embedder::load(ModelRegistry::DEFAULT_MODEL, &cache_dir)
+    let embedder = Embedder::load(ModelRegistry::DEFAULT_MODEL)
         .await
         .expect("Embedder::load should succeed");
 
@@ -349,22 +339,21 @@ async fn semantic_search_quality_smoke_test() {
 }
 
 // ---------------------------------------------------------------------------
-// Burn NomicBERT integration gate
+// fastembed Qwen3 integration gate
 // ---------------------------------------------------------------------------
 
-/// Verifies that the burn NomicBERT path produces correct 768-dim L2-normalized embeddings.
-/// Requires a network download of nomic-embed-text-v1.5 (~130MB, cached after first run).
+/// Verifies that the fastembed Qwen3 path produces correct 1024-dim
+/// L2-normalized embeddings. Requires a network download of
+/// Qwen/Qwen3-Embedding-0.6B (~600MB, cached after first run).
 #[tokio::test]
-#[ignore]
-async fn burn_nomic_bert_produces_normalized_768d_vectors() {
+async fn fastembed_qwen3_produces_normalized_1024d_vectors() {
     if skip_if_no_network() {
         return;
     }
 
-    let cache_dir = model_cache_dir();
-    let embedder = Embedder::load("nomic-embed-text-v1.5", &cache_dir)
+    let embedder = Embedder::load(ModelRegistry::DEFAULT_MODEL)
         .await
-        .expect("failed to load burn embedder");
+        .expect("failed to load fastembed embedder");
 
     let texts = [
         "fn main() { println!(\"hello world\"); }",
@@ -377,8 +366,8 @@ async fn burn_nomic_bert_produces_normalized_768d_vectors() {
     for (i, emb) in embeddings.iter().enumerate() {
         assert_eq!(
             emb.len(),
-            768,
-            "embedding {} should have 768 dims, got {}",
+            1024,
+            "embedding {} should have 1024 dims, got {}",
             i,
             emb.len()
         );

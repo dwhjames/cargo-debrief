@@ -175,12 +175,7 @@ async fn build_embedder(project_root: &Path) -> Result<(Embedder, String)> {
     ModelRegistry::lookup(&model_name)
         .with_context(|| format!("unknown embedding model in config: {model_name:?}"))?;
 
-    let cache_dir = dirs::data_dir()
-        .context("cannot determine user data directory (no home directory?)")?
-        .join("debrief")
-        .join("models");
-
-    let embedder = Embedder::load(&model_name, &cache_dir).await?;
+    let embedder = Embedder::load(&model_name).await?;
     Ok((embedder, model_name))
 }
 

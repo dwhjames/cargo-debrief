@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::chunk::Chunk;
 
-const INDEX_VERSION: u32 = 8;
+const INDEX_VERSION: u32 = 9;
 
 // ---------------------------------------------------------------------------
 // Git state tracking (Phase 1 of 260412-fix-incremental-indexing)
@@ -34,16 +34,11 @@ pub struct GitRepoState {
 pub enum BackendTag {
     Wgpu,
     OrtCpu,
+    FastEmbedQwen3,
 }
 
-#[cfg(feature = "wgpu")]
 pub const fn current_backend() -> BackendTag {
-    BackendTag::Wgpu
-}
-
-#[cfg(feature = "ort-cpu")]
-pub const fn current_backend() -> BackendTag {
-    BackendTag::OrtCpu
+    BackendTag::FastEmbedQwen3
 }
 
 #[derive(Serialize, Deserialize)]
@@ -186,21 +181,19 @@ mod tests {
     }
 
     /// Verifies that an index produced by a different backend is treated as stale.
-    /// Gated on wgpu because it hard-codes OrtCpu as the "other" backend.
-    #[cfg(feature = "wgpu")]
     #[test]
     fn backend_mismatch_returns_none() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("index.bin");
 
-        // Construct an index with the opposite backend (OrtCpu) and save it.
+        // Construct an index with a non-current backend (Wgpu) and save it.
         let fake = IndexData {
-            backend: BackendTag::OrtCpu,
+            backend: BackendTag::Wgpu,
             ..IndexData::new()
         };
         save_index(&path, &fake).unwrap();
 
-        // Loading under the wgpu build should detect the backend mismatch and return None.
+        // Loading should detect the backend mismatch and return None.
         let result = load_index(&path).unwrap();
         assert!(result.is_none(), "backend mismatch should return None");
     }
