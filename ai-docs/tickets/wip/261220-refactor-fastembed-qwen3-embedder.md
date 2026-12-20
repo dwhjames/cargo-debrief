@@ -299,6 +299,28 @@ rc.15, conflicting with the pinned rc.12 still present in Phase 1.
 - Ripgrep results recorded; any prompt flip decided here is applied
   as a one-constant change in `src/search.rs` before Phase 3.
 
+**Result (2026-12-20)** — all gates pass. Automated: unit 71 passed;
+integration 15/16 (sole failure `daemon_spawn_status_stop`, pre-existing
+and unrelated — see `261220-bug-daemon-stop-timeout`); network suite
+4/4 including `semantic_search_quality_smoke_test`. Manual: `rebuild-index`
+indexed 21 files / 329 chunks; `search "GitRepoState"` returns
+`src/store.rs` #1 at 0.9812 with varied scores down to 0.4164 — no
+`1.0000` saturation. NaN scan via `store::load_index` (throwaway
+example, uncommitted): 329/329 chunks embedded, 0 non-finite, all
+1024-dim, norms in [0.999999, 1.000001]. Ripgrep eval: all 8 queries
+pass, overall relevance 15/24 (62.5%), symbol 2/2, semantic 4/4,
+structural 2/2 — recorded as `## Run: 2026-12-20` in
+`ai-docs/ref/search-quality-eval.md` (ripgrep pinned at
+`3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f`; prompt unchanged —
+no evidence the `Instruct:` string is wrong). Daemon: cold
+first-use spawn served a search through the IPC path with identical
+scores (0.9812 / 0.5654); `cargo-debrief daemon stop` via the CLI
+stopped it cleanly — the integration test's Stop timeout is a
+narrower, still-open failure tracked in
+`261220-bug-daemon-stop-timeout`. Snapshot hash re-confirmed:
+`97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3`, no `.fastembed_cache`
+in the CWD. Phase 3 unblocked.
+
 ### Phase 3: Remove the old backends
 
 - Delete `src/nomic_bert_burn.rs`; update the
