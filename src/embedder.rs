@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, bail};
-use candle_core::{Device, DType};
+use candle_core::{DType, Device};
 use fastembed::Qwen3TextEmbedding;
 use tracing::warn;
 
@@ -115,7 +115,11 @@ impl Embedder {
             if !embedding.iter().all(|value| value.is_finite()) {
                 bail!("embedding {index} contains a non-finite value");
             }
-            let norm: f32 = embedding.iter().map(|value| value * value).sum::<f32>().sqrt();
+            let norm: f32 = embedding
+                .iter()
+                .map(|value| value * value)
+                .sum::<f32>()
+                .sqrt();
             if (norm - 1.0).abs() > 1e-3 {
                 bail!("embedding {index} has norm {norm}, expected unit norm");
             }
@@ -140,15 +144,11 @@ impl Embedder {
 /// split weights between the CLI's and the daemon's working
 /// directories, so materialize the default cache dir here instead.
 fn configure_cache_dir() {
-    if std::env::var_os("HF_HOME").is_some() || std::env::var_os("FASTEMBED_CACHE_DIR").is_some()
-    {
+    if std::env::var_os("HF_HOME").is_some() || std::env::var_os("FASTEMBED_CACHE_DIR").is_some() {
         return;
     }
     if let Some(home_dir) = dirs::home_dir() {
-        let default_cache = home_dir
-            .join(".cache")
-            .join("huggingface")
-            .join("hub");
+        let default_cache = home_dir.join(".cache").join("huggingface").join("hub");
         // SAFETY: called from `Embedder::load` before the first
         // `from_hf`; no other thread reads these env vars concurrently
         // at this point in process startup.
