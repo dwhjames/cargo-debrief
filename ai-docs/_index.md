@@ -15,8 +15,8 @@ CLI-first with a lazy-spawned background daemon for index serving.
 
 ## Tech Stack
 
-Rust (2024 edition). Key libs: tree-sitter, burn+wgpu (GPU embedding, default),
-ort (ONNX Runtime, CPU-only build via `--features ort-cpu`), clap, serde, tokio.
+Rust (2024 edition). Key libs: tree-sitter, fastembed (Qwen3-Embedding-0.6B
+via candle/Metal, CPU fallback), clap, serde, tokio.
 
 ## Workspace
 
@@ -43,7 +43,7 @@ src/
     rust.rs     — RustChunker: two-pass AST walk, impl aggregation, dual text generation
   git.rs        — Git file tracking (head_commit, changed_files via Command shellout)
   store.rs      — Index serialization (IndexData + DepsIndexData, bincode + versioned header)
-  embedder.rs   — ONNX Runtime embedding: ModelRegistry, Embedder (load, embed_batch, mean pooling + L2 norm)
+  embedder.rs   — fastembed Qwen3 embedding: ModelRegistry, Embedder (load, embed_batch, NaN guard)
   search.rs     — Vector search: SearchIndex (hnsw_rs ANN + symbol-name metadata boosting)
   daemon.rs     — Daemon process lifecycle, PID management, idle timeout, binary identity guard
   ipc/          — Platform-abstracted IPC (Unix FIFO + Windows atomic-rename)
@@ -93,7 +93,7 @@ Single binary — daemon runs as `cargo debrief daemon`, not a separate executab
 
 ```bash
 cargo build
-cargo test                                           # unit (37) + offline integration (8) + network integration (3)
+cargo test                                           # unit (67) + offline integration (16) + network integration (4)
 CARGO_DEBRIEF_SKIP_NETWORK=1 cargo test              # skip network tests (no model download)
 cargo run -- rebuild-index [<path>]                  # full re-index (manual/recovery)
 cargo run -- search "query" [--top-k N]              # vector search + metadata boosting (auto-indexes)
@@ -108,9 +108,9 @@ cargo run -- daemon status                           # check daemon
 |-------|---------|---------|----------------|
 | Unit tests | `src/*.rs` `#[cfg(test)]` | No | Module internals: config merge, chunker AST, store round-trip, model registry, HNSW search with fake vectors |
 | Offline integration | `tests/integration.rs` | No | Cross-module boundaries with mock embedder: chunker→store round-trip, search with mock embeddings, config multi-layer merge, git→chunker pipeline |
-| Network integration | `tests/integration_network.rs` | Yes (~130MB model download, cached) | Real ONNX embedder + search, chunker→embedder compatibility, semantic search quality smoke tests |
+| Network integration | `tests/integration_network.rs` | Yes (~0.6B model download, cached) | Real fastembed embedder + search, chunker→embedder compatibility, semantic search quality smoke tests |
 
-Network tests download `nomic-embed-text-v1.5` on first run to `~/.local/share/debrief/models/` (Linux) or `~/Library/Application Support/debrief/models/` (macOS). Cached after first download. Skip with `CARGO_DEBRIEF_SKIP_NETWORK=1`.
+Network tests download `Qwen/Qwen3-Embedding-0.6B` on first run to the HF cache (`HF_HOME`, else `FASTEMBED_CACHE_DIR`, else `~/.cache/huggingface/hub`). Cached after first download. Skip with `CARGO_DEBRIEF_SKIP_NETWORK=1`.
 
 ### Smoke test
 
@@ -127,7 +127,7 @@ Domain docs in `ai-docs/mental-model/`:
 - `chunker.md` — two-pass design, impl aggregation, orphan impl handling
 - `store.md` — bincode serialization, version mismatch semantics
 - `git.md` — Command shellout, changed_files contract
-- `embedder.md` — ModelRegistry, Embedder, ONNX inference, model download
+- `embedder.md` — ModelRegistry, Embedder, fastembed Qwen3, cache resolution, NaN guard
 - `search.md` — SearchIndex, hnsw_rs ANN, metadata boosting
 - `deps.md` — cargo metadata discovery, BFS root-dep computation, DepPackageInfo contract
 - `daemon.md` — daemon lifecycle, PID lock, idle timeout, async/sync bridge
