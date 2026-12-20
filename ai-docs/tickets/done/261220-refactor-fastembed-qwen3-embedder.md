@@ -348,6 +348,26 @@ in the CWD. Phase 3 unblocked.
   package entries; manual `search "GitRepoState"` still returns
   `src/store.rs` with varied scores.
 
+**Result (2026-12-20)** — all gates pass. `src/nomic_bert_burn.rs`
+deleted; `wgpu`/`ort-cpu` features and both `compile_error!` guards
+removed from `src/lib.rs`; `burn`, `burn-store`, `ort`, `tokenizers`,
+`reqwest`, `indicatif`, `futures-util` removed from `Cargo.toml`
+(grep-verified unused outside the deletion set; `Cargo.lock` now has
+`fastembed` and no `burn`/`ort` entries). Stale model-name fixtures
+updated in `src/ipc/protocol.rs`, `tests/integration.rs`, and the
+`embedder.rs` registry probe. `ai-docs/mental-model/embedder.md`
+rewritten for the single fastembed backend; `ai-docs/_index.md`
+tech stack, architecture table, and test counts refreshed (67 unit,
+16 offline integration, 4 network). `260412-bug-search-score-saturation`
+moved to `done/` crediting the replacement. Verification:
+`cargo build` and `CARGO_DEBRIEF_SKIP_NETWORK=1 cargo test` run with
+no feature flags — 67 unit passed, integration 15/16 with the sole
+failure being the pre-existing `daemon_spawn_status_stop` (tracked in
+`261220-bug-daemon-stop-timeout`); the 71→67 unit count drop is
+exactly the four tests that lived in the deleted module. Manual
+`search "GitRepoState"` returns `src/store.rs` #1 at 0.9812 followed
+by 0.5654 — varied scores, identical to the Phase 2 run.
+
 ## Non-goals
 
 - Signature-only chunks (separate hypothesis; A/B via the quality
