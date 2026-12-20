@@ -160,3 +160,51 @@ Notes:
 - T3 regressed: micro-chunk competition worse with full index.
 - S1, T3 failures are P1 micro-chunk merging targets.
 - GPU/CoreML: SIGTERM at 4m25s, "Context leak" — not production-ready.
+
+## Run: 2026-12-20 — Qwen3-Embedding-0.6B via fastembed (Phase 2 gate)
+
+Model: Qwen/Qwen3-Embedding-0.6B (fastembed 8.0.0, candle/Metal,
+F32, max_length 1024, dim 1024), snapshot
+`97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3`. Queries use the
+`Instruct:` prefix (documents bare); see
+`261220-refactor-fastembed-qwen3-embedder` Resolved Questions §2.
+Ripgrep pinned at commit `3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f`
+(2026-11-24, shallow clone).
+Index: 2,009 chunks, 105 files
+
+| ID | Query                           | Top-1 Score | Top-3 Rel | Pass |
+|----|---------------------------------|-------------|-----------|------|
+| S1 | Searcher                        | 0.8939      | 2/3       | Y    |
+| S2 | BufReader                       | 0.5320      | 0/3       | Y    |
+| T1 | ignore rules and gitignore      | 0.7401      | 2/3       | Y    |
+| T2 | file searching and filtering    | 0.5441      | 2/3       | Y    |
+| T3 | printer output formatting       | 0.5398      | 2/3       | Y    |
+| R1 | command line argument parsing   | 0.5747      | 2/3       | Y    |
+| R2 | parallel directory walking      | 0.5936      | 2/3       | Y    |
+| G1 | regex pattern matching          | 0.6224      | 3/3       | Y    |
+
+Aggregate:
+- Overall relevance: 15/24 (62.5%)
+- Symbol accuracy: 2/2
+- Semantic accuracy: 4/4
+- Structural accuracy: 2/2
+
+Top-3 hits judged relevant (2):
+- S1: `pub struct Searcher`, `pub struct SearcherBuilder` (HiArgs tangential)
+- S2: none (LineBufferReader ×2 tangential; no false confidence — top-1 0.5320 < 0.55)
+- T1: `fn gitignore()` in `dir.rs` and `overrides.rs` (python gitignore bench tangential)
+- T2: `struct Filter` in `walk.rs`, `fn search` in `simplegrep.rs` (File flag tangential)
+- T3: `enum Printer`, `fn printer_contents` in `printer/src/standard.rs` (HyperlinkFormat tangential)
+- R1: `impl Parser`, `fn parse_low` (test_line_number irrelevant)
+- R2: `pub struct WalkParallel`, `fn walk_collect_parallel` (walk example tangential)
+- G1: `enum PatternMatcher`, `pub struct RegexMatcher`, RegexMatcher testutil
+
+Notes:
+- All 8 queries pass — first full pass on this protocol. Overall
+  relevance (15/24) matches the nomic full-index baseline, but the
+  failures are gone: S1 (0.7695 → 0.8939) and T3 (0/3 → 2/3).
+- Qwen3 scores run lower than nomic's (top-1 0.54–0.74 vs 0.60–0.79)
+  but rank as well or better; the S1 > 0.85 threshold still passes.
+  No evidence the `Instruct:` prompt is wrong — prompt unchanged.
+- Fewer chunks than the nomic run (2,009 vs 3,070): chunker
+  behaviour changed since April, not an embedder effect.
