@@ -260,6 +260,21 @@ helpers), so all four are removable with the old backends.
   (or the env-configured root), no `.fastembed_cache` in the CWD;
   record the resolved snapshot hash in the Phase 1 result.
 
+**Result (2026-12-20, `fcbef0e`)** — all gates pass. `cargo build`
+and `cargo build --no-default-features --features ort-cpu` compile
+(only expected unused-dependency warnings for `reqwest`/`tokenizers`).
+Offline suite: 71 unit + 15/16 integration green; the sole failure,
+`daemon_spawn_status_stop`, reproduces identically on the unmodified
+baseline (pre-existing, unrelated to this change). Network gate:
+`fastembed_qwen3_produces_normalized_1024d_vectors` passes, as do
+both ignored `embed_batch` tests. Resolved snapshot:
+`97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3` under
+`$HOME/.cache/huggingface/hub/models--Qwen--Qwen3-Embedding-0.6B/`
+(already cached from the spike — shared default HF cache), and no
+`.fastembed_cache` appeared in the CWD. `fastembed` needed
+`default-features = false`: its defaults pull `onnx` → `ort`
+rc.15, conflicting with the pinned rc.12 still present in Phase 1.
+
 ### Phase 2: Verification gate (do not proceed past this without passing)
 
 - `cargo test` (unit + offline integration) green; `cargo test
