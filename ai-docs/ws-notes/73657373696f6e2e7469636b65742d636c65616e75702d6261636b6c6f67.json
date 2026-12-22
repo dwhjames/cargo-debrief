@@ -1,0 +1,8 @@
+{
+  "key": "session.ticket-cleanup-backlog",
+  "value": "Ticket hygiene follow-ups identified during v0053 bootstrap (left untouched during bootstrap): (1) ready/260404-feat-dependency-chunking has no Result sections and reflects the deleted src/deps.rs design — triage via /lead-ticket against 260409-epic-multi-language-sources Phase 3. (2) idea/260405-feat-cpp-chunker was implemented as Phase 2 of 260409-epic-multi-language-sources — verify and close via /lead-ticket. (3) Manual ripgrep smoke test after 260411-refactor-ort-cpu-revival remains deferred.",
+  "priority": 40,
+  "written_at": "2026-12-22T14:26:45Z",
+  "visible": true,
+  "expose_to_workers": false
+}
