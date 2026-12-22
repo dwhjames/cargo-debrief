@@ -147,6 +147,10 @@ pub trait DebriefService {
 
 /// Compute the index file path: `.git/debrief/index.bin` under the git
 /// root. Walks parents like `daemon::daemon_dir`.
+///
+/// Note: `.git` is checked with `.is_dir()`, so this fails inside git
+/// worktrees/submodules where `.git` is a file (same limitation as
+/// `config::find_git_root`).
 fn index_path(project_root: &Path) -> Result<PathBuf> {
     let mut current = project_root;
     loop {
@@ -1381,6 +1385,8 @@ impl DaemonClient {
     }
 }
 
+// The daemon is bound to its startup workspace, so `DaemonClient`
+// ignores `_project_root` in its `DebriefService` methods.
 impl DebriefService for DaemonClient {
     async fn index(
         &self,
@@ -1493,6 +1499,10 @@ impl DebriefService for DaemonClient {
 
 /// Unified service dispatch: tries daemon first, falls back to in-process
 /// on any IPC transport failure.
+///
+/// Daemon IPC errors are intentionally logged and swallowed here so a
+/// daemon failure degrades gracefully to `InProcessService` instead of
+/// failing the request.
 pub struct Service {
     daemon: Option<DaemonClient>,
     in_process: InProcessService,

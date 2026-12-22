@@ -88,6 +88,10 @@ impl Config {
     /// Merge `other` on top of `self`. Scalar fields present in `other`
     /// override the corresponding fields in `self`; `sources` from
     /// `other` replace `self.sources` when non-empty.
+    ///
+    /// Warning: adding any new field to `Config` requires adding a merge
+    /// branch here, or the field silently resets to its default in the
+    /// merged config.
     fn merge(&mut self, other: Config) {
         if other.embedding_model.is_some() {
             self.embedding_model = other.embedding_model;
@@ -95,6 +99,8 @@ impl Config {
         if let Some(other_deps) = other.dependencies {
             match &mut self.dependencies {
                 Some(existing) => {
+                    // Intentional: `exclude` overlay-replaces lower layers
+                    // rather than merging (unioning) the lists.
                     if other_deps.exclude.is_some() {
                         existing.exclude = other_deps.exclude;
                     }
@@ -127,6 +133,10 @@ pub struct ConfigPaths {
 }
 
 /// Discover the git repository root by walking parent directories.
+///
+/// Note: this checks `.git` with `.is_dir()`, unlike `git::find_git_root`
+/// (which accepts a `.git` file), so it returns `None` inside git
+/// worktrees/submodules where `.git` is a file.
 fn find_git_root(start: &Path) -> Option<PathBuf> {
     let mut current = start;
     loop {
@@ -185,6 +195,11 @@ pub fn save_config(path: &Path, config: &Config) -> Result<()> {
 }
 
 /// Load and merge configuration from all layers.
+///
+/// Warning: config writers must use `load_layer_single` → mutate →
+/// `save_config`, never `load_config` — the latter collapses all three
+/// layers into one merged config, so saving it back would flatten the
+/// layering.
 pub fn load_config(paths: &ConfigPaths) -> Result<Config> {
     let mut config = Config::default();
 
@@ -251,7 +266,7 @@ pub fn append_source(project_root: &Path, entry: SourceEntry) -> Result<()> {
     let path = config_paths(project_root).project.context(
         "not inside a git repository; cannot write project config (worktrees and \
          submodules where `.git` is a file are not supported — see \
-         mental-model/config.md)",
+         ai-docs/manuals/service-and-daemon.md)",
     )?;
     let mut config = load_layer_single(&path)?.unwrap_or_default();
     config.sources.push(entry);
@@ -267,7 +282,7 @@ pub fn remove_source_at(project_root: &Path, index: usize) -> Result<()> {
     let path = config_paths(project_root).project.context(
         "not inside a git repository; cannot write project config (worktrees and \
          submodules where `.git` is a file are not supported — see \
-         mental-model/config.md)",
+         ai-docs/manuals/service-and-daemon.md)",
     )?;
     let mut config = load_layer_single(&path)?.unwrap_or_default();
     let n = config.sources.len();

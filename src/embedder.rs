@@ -138,6 +138,8 @@ impl Embedder {
 
     /// Embed a batch of texts. Returns one `Vec<f32>` per input text.
     /// Texts exceeding `max_length` tokens are truncated.
+    /// Empty input returns `Ok(vec![])`; output vectors are already
+    /// L2-normalized — callers must not re-normalize.
     pub fn embed_batch(&self, texts: &[&str]) -> Result<Vec<Vec<f32>>> {
         if texts.is_empty() {
             return Ok(vec![]);
@@ -219,6 +221,8 @@ impl Embedder {
             ensure_model_files(&spec, cache_dir).await?;
 
         let cpu_ep = ep::CPU::default().build();
+        // `ort = "=2.0.0-rc.12"` `Error<SessionBuilder>` is not `Send + Sync`,
+        // so `map_err(|e| anyhow!(...))` is required here instead of `.context(...)`.
         let session = Session::builder()
             .map_err(|e| anyhow::anyhow!("failed to create session builder: {e}"))?
             .with_execution_providers([cpu_ep])
@@ -251,6 +255,10 @@ impl Embedder {
         })
     }
 
+    /// Embed a batch of texts. Returns one `Vec<f32>` per input text.
+    /// Texts exceeding `max_length` tokens are truncated.
+    /// Empty input returns `Ok(vec![])`; output vectors are already
+    /// L2-normalized — callers must not re-normalize.
     pub fn embed_batch(&self, texts: &[&str]) -> Result<Vec<Vec<f32>>> {
         if texts.is_empty() {
             return Ok(vec![]);
@@ -363,6 +371,10 @@ fn get_burn_device() -> <ActiveBackend as burn::tensor::backend::Backend>::Devic
 /// Files are placed under `cache_dir/<model-name>/<backend>/` where backend is `"burn"` for wgpu
 /// and `"ort"` for ort-cpu. The weights file is `model.safetensors` (wgpu) or `model.onnx` (ort-cpu).
 /// Partial downloads are written to `*.tmp` and renamed atomically on completion.
+/// Legacy flat-layout files directly in the model cache root are ignored
+/// (only `<cache>/<model>/<backend>/` is consulted), and concurrent
+/// downloaders colliding on the same `.tmp` path have the losing copy
+/// discarded by the atomic rename in `download_file`.
 async fn ensure_model_files(
     spec: &ModelSpec,
     cache_dir: &Path,
@@ -411,6 +423,8 @@ async fn ensure_model_files(
 
 /// Download a URL to `dest`, writing to `dest.tmp` first then renaming atomically.
 /// Streams the response body in chunks so large model files are never fully buffered.
+/// Concurrent downloads share the same `dest.tmp` path; if `dest` already
+/// exists by rename time, the `.tmp` copy is discarded (see below).
 async fn download_file(url: &str, dest: &Path) -> Result<()> {
     use futures_util::StreamExt;
     use tokio::io::AsyncWriteExt;

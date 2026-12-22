@@ -19,6 +19,10 @@ use crate::service::{DebriefService, InProcessService};
 const IDLE_TIMEOUT_SECS: u64 = 180;
 
 /// Compute the daemon directory: `.git/debrief/daemon/` relative to the git root.
+///
+/// Note: `.git` is checked with `.is_dir()`, so this fails inside git
+/// worktrees/submodules where `.git` is a file (same limitation as
+/// `config::find_git_root`).
 pub fn daemon_dir(project_root: &Path) -> Result<PathBuf> {
     let mut current = project_root;
     loop {
@@ -405,6 +409,8 @@ pub fn spawn_daemon(project_root: &Path) -> Result<std::process::Child> {
         .to_str()
         .context("non-UTF8 project root path")?;
 
+    // Stdout/stderr are discarded, so daemon startup crashes are invisible
+    // here; debug with `CARGO_DEBRIEF_NO_DAEMON=1` (in-process) to surface them.
     let mut cmd = std::process::Command::new(exe);
     cmd.args(["__daemon", "--project-root", root_str])
         .stdin(std::process::Stdio::null())
@@ -530,6 +536,8 @@ pub fn kill_stale_daemon(daemon_dir: &Path) {
     if let Some(pid) = read_pid(daemon_dir) {
         if ipc::process_alive(pid) {
             eprintln!("[daemon] killing stale daemon (PID {pid})");
+            // Intentional platform asymmetry: Unix sends SIGTERM, Windows
+            // sends IPC `Stop`.
             #[cfg(unix)]
             unsafe {
                 libc::kill(pid as libc::pid_t, libc::SIGTERM);
