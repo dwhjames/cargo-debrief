@@ -615,20 +615,32 @@ fn daemon_multiple_status_round_trips() {
     let daemon_dir = dir.path().join(".git").join("debrief").join("daemon");
     let bin = env!("CARGO_BIN_EXE_cargo-debrief");
 
-    let mut child = Command::new(bin)
-        .args(["__daemon", "--project-root", dir.path().to_str().unwrap()])
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::piped())
-        .env("CARGO_DEBRIEF_DAEMON_TIMEOUT", "30")
-        .spawn()
-        .expect("spawn daemon");
+    struct KillOnDrop(Option<std::process::Child>);
+    impl Drop for KillOnDrop {
+        fn drop(&mut self) {
+            if let Some(mut child) = self.0.take() {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        }
+    }
+
+    let mut child = KillOnDrop(Some(
+        Command::new(bin)
+            .args(["__daemon", "--project-root", dir.path().to_str().unwrap()])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .env("CARGO_DEBRIEF_DAEMON_TIMEOUT", "30")
+            .spawn()
+            .expect("spawn daemon"),
+    ));
+    let child_pid = child.0.as_ref().unwrap().id();
 
     let ready = ipc::ready_indicator(&daemon_dir);
     let start = Instant::now();
     while !ready.exists() {
         if start.elapsed() > Duration::from_secs(10) {
-            let _ = child.kill();
             panic!("daemon did not become ready within 10s");
         }
         std::thread::sleep(Duration::from_millis(50));
@@ -639,7 +651,7 @@ fn daemon_multiple_status_round_trips() {
             ipc::send_command(&daemon_dir, DaemonRequest::Status, Duration::from_secs(5))
                 .unwrap_or_else(|e| panic!("status round {round}: {e}"));
         match response {
-            DaemonResponse::Status { pid, .. } => assert_eq!(pid, child.id()),
+            DaemonResponse::Status { pid, .. } => assert_eq!(pid, child_pid),
             other => panic!("round {round}: expected Status response, got: {other:?}"),
         }
     }
@@ -651,7 +663,12 @@ fn daemon_multiple_status_round_trips() {
         other => panic!("expected Ok response, got: {other:?}"),
     }
 
-    let status = child.wait().expect("wait for daemon exit");
+    let status = child
+        .0
+        .take()
+        .unwrap()
+        .wait()
+        .expect("wait for daemon exit");
     assert!(status.success(), "daemon should exit cleanly");
     assert!(!daemon_dir.join("daemon.pid").exists());
 }
