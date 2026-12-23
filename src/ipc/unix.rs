@@ -182,24 +182,17 @@ pub fn send_command(
         .context("failed to open lock file")?;
     flock_exclusive_timeout(&lock_file, Duration::from_secs(30))?;
 
-    // 2. Open req FIFO for writing
-    let mut req_fd = OpenOptions::new()
-        .write(true)
-        .open(&req_path)
-        .context("failed to open request FIFO")?;
-
-    // 3. Write request
-    write_message(&mut req_fd, &request)?;
-    drop(req_fd);
-
-    // 4. Open resp FIFO for reading (non-blocking initially for drain + poll)
+    // 2. Open resp FIFO for reading (non-blocking initially for drain + poll)
+    // and drain stale data from a previously crashed client. This must happen
+    // BEFORE writing the request: the daemon answers as soon as poll wakes on
+    // the request, so draining after the write can discard (or partially
+    // discard, desyncing framing) the live response.
     let resp_fd = OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NONBLOCK)
         .open(&resp_path)
         .context("failed to open response FIFO")?;
 
-    // 4a. Drain stale data from resp FIFO (from a previously crashed client)
     let mut drain_buf = [0u8; 4096];
     loop {
         // SAFETY: read on a valid fd with a stack-allocated buffer.
@@ -222,7 +215,16 @@ pub fn send_command(
         break; // EAGAIN (no data) or EOF
     }
 
-    // 5. Switch to blocking mode and loop reading responses.
+    // 3. Open req FIFO for writing and send the request. Only now can the
+    // daemon produce a response, so everything drained above was stale.
+    let mut req_fd = OpenOptions::new()
+        .write(true)
+        .open(&req_path)
+        .context("failed to open request FIFO")?;
+    write_message(&mut req_fd, &request)?;
+    drop(req_fd);
+
+    // 4. Switch to blocking mode and loop reading responses.
     // Progress keepalives reset the per-message deadline; the final response exits the loop.
     // `timeout` is the per-message deadline — the daemon sends Progress every 10s so any
     // value ≥ 30s gives ample margin.
