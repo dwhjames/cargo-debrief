@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::chunk::Chunk;
 
+// Warning: any change to the `Chunk`, `ChunkMetadata`, or `IndexData`
+// serialization layout requires bumping `INDEX_VERSION`.
 const INDEX_VERSION: u32 = 9;
 
 // ---------------------------------------------------------------------------
@@ -41,6 +43,9 @@ pub const fn current_backend() -> BackendTag {
     BackendTag::FastEmbedQwen3
 }
 
+// Warning: `version` must remain the first serialized field in bincode
+// so older/newer binaries detect a version mismatch cleanly before
+// decoding the remaining fields.
 #[derive(Serialize, Deserialize)]
 pub struct IndexData {
     version: u32,

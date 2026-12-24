@@ -151,6 +151,8 @@ async fn main() -> Result<()> {
 
     let cli = Cli::parse();
 
+    // Config resolution uses `current_dir()`, not the optional path
+    // argument passed to `rebuild-index` (`--source`).
     let project_root = std::env::current_dir()?;
 
     match cli.command {

@@ -7,7 +7,7 @@ implementation change that affects indexing, search, or overview.
 
 - Working `cargo build`
 - A git repository with `.rs` source files (this repo works)
-- Embedding model downloaded (~130MB, cached after first run)
+- Embedding model downloaded (`Qwen/Qwen3-Embedding-0.6B`, ~0.6B; cached in the HuggingFace cache after first run)
 
 ## Test Cases
 

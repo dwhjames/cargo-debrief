@@ -83,10 +83,11 @@ impl Embedder {
     }
 
     /// Embed a batch of texts. Returns one `Vec<f32>` per input text.
-    /// Texts exceeding the model's `max_length` tokens are truncated
-    /// by fastembed. Every returned vector is validated (count, dim,
-    /// finiteness, unit norm) before it reaches the index — a silent
-    /// NaN here previously saturated all search scores to 1.0.
+    /// Empty input returns `Ok(vec![])`. Texts exceeding the model's
+    /// `max_length` tokens are truncated by fastembed. Every returned
+    /// vector is validated (count, dim, finiteness, unit norm) before
+    /// it reaches the index — a silent NaN here previously saturated
+    /// all search scores to 1.0.
     pub fn embed_batch(&self, texts: &[&str]) -> Result<Vec<Vec<f32>>> {
         if texts.is_empty() {
             return Ok(vec![]);

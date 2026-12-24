@@ -590,6 +590,90 @@ fn daemon_spawn_status_stop() {
 }
 
 // ---------------------------------------------------------------------------
+// Test 7b: many round trips against one daemon (resp-FIFO drain race)
+// ---------------------------------------------------------------------------
+
+/// Regression test for the resp-FIFO drain race: `send_command` used to
+/// drain the response FIFO after writing the request, so the daemon could
+/// answer before the drain finished and the drain discarded (or partially
+/// discarded, desyncing framing) the live response. The first round trip
+/// usually wins the race; subsequent ones lose it often. Repeat Status
+/// round trips against a single daemon to exercise the race.
+#[test]
+fn daemon_multiple_status_round_trips() {
+    use cargo_debrief::ipc;
+    use cargo_debrief::ipc::protocol::{DaemonRequest, DaemonResponse};
+    use std::time::{Duration, Instant};
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    Command::new("git")
+        .args(["init"])
+        .current_dir(dir.path())
+        .output()
+        .expect("git init");
+
+    let daemon_dir = dir.path().join(".git").join("debrief").join("daemon");
+    let bin = env!("CARGO_BIN_EXE_cargo-debrief");
+
+    struct KillOnDrop(Option<std::process::Child>);
+    impl Drop for KillOnDrop {
+        fn drop(&mut self) {
+            if let Some(mut child) = self.0.take() {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        }
+    }
+
+    let mut child = KillOnDrop(Some(
+        Command::new(bin)
+            .args(["__daemon", "--project-root", dir.path().to_str().unwrap()])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .env("CARGO_DEBRIEF_DAEMON_TIMEOUT", "30")
+            .spawn()
+            .expect("spawn daemon"),
+    ));
+    let child_pid = child.0.as_ref().unwrap().id();
+
+    let ready = ipc::ready_indicator(&daemon_dir);
+    let start = Instant::now();
+    while !ready.exists() {
+        if start.elapsed() > Duration::from_secs(10) {
+            panic!("daemon did not become ready within 10s");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    for round in 0..10 {
+        let response =
+            ipc::send_command(&daemon_dir, DaemonRequest::Status, Duration::from_secs(5))
+                .unwrap_or_else(|e| panic!("status round {round}: {e}"));
+        match response {
+            DaemonResponse::Status { pid, .. } => assert_eq!(pid, child_pid),
+            other => panic!("round {round}: expected Status response, got: {other:?}"),
+        }
+    }
+
+    let response = ipc::send_command(&daemon_dir, DaemonRequest::Stop, Duration::from_secs(5))
+        .expect("stop request");
+    match response {
+        DaemonResponse::Ok { message } => assert_eq!(message, "stopping"),
+        other => panic!("expected Ok response, got: {other:?}"),
+    }
+
+    let status = child
+        .0
+        .take()
+        .unwrap()
+        .wait()
+        .expect("wait for daemon exit");
+    assert!(status.success(), "daemon should exit cleanly");
+    assert!(!daemon_dir.join("daemon.pid").exists());
+}
+
+// ---------------------------------------------------------------------------
 // Test 8: auto-spawn daemon and verify status via IPC
 // ---------------------------------------------------------------------------
 

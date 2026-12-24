@@ -1,0 +1,8 @@
+{
+  "key": "session.multi-language-phase3",
+  "value": "260409-epic-multi-language-sources Phase 1+2 landed (config-driven sources + CppChunker); Phase 3 (dep source indexing) not started. src/deps.rs was deleted in 4a494f3; service currently drops dep=true sources with a warning and dep_overview bails (ChunkOrigin::Dependency remains as residue). Planned dep index layout: .debrief/deps/\u003ckey\u003e.bin. DaemonClient stubs for add/sources/remove/rebuild-index --source intentionally bail to InProcessService until Phase 3 extends IPC. Open Phase 3 design questions: dep search UX (always-with-penalty vs --dep flag) and staleness checks for non-git source paths.",
+  "priority": 50,
+  "written_at": "2026-12-22T14:26:45Z",
+  "visible": true,
+  "expose_to_workers": false
+}

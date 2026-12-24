@@ -51,6 +51,9 @@ impl SearchIndex {
             });
         }
 
+        // Trap: `hnsw_rs` `DistCosine` does not validate vector dimensions
+        // and panics on dimension mismatch — all embeddings (and queries)
+        // must share one dimension.
         let max_elements = embedded.len();
         let hnsw = Hnsw::new(
             HNSW_MAX_CONNECTIONS,
@@ -90,6 +93,7 @@ impl SearchIndex {
         // chunks that ranked just outside top_k by raw similarity. Cap at the
         // number of indexed chunks to avoid over-requesting from hnsw_rs.
         let candidates = ((top_k * 2).max(top_k + 20)).min(self.chunks.len());
+        // Must match the indexed dimension: `DistCosine` panics on mismatch.
         let neighbors = hnsw.search(query_vec, candidates, HNSW_EF_SEARCH);
 
         let mut results: Vec<SearchResult> = neighbors

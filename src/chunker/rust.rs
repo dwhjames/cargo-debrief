@@ -46,6 +46,10 @@ impl Chunker for RustChunker {
 ///
 /// `src/lib.rs` → `crate`, `src/foo.rs` → `crate::foo`,
 /// `src/net/pool.rs` → `crate::net::pool`.
+///
+/// Trap: callers must pass repo-relative paths (e.g. `src/...`); an
+/// absolute path silently produces a wrong module path because the
+/// `src/` prefix strip below does not match.
 fn derive_module_path(file_path: &Path) -> String {
     let path_str = file_path.to_string_lossy();
     let path_str = path_str.as_ref();
@@ -396,6 +400,9 @@ impl<'a> ChunkCollector<'a> {
         chunks
     }
 
+    // All chunk builders in this file must leave `embedding: None` and
+    // `origin: ChunkOrigin::Project` (via `Default`); embedding and
+    // dependency tagging happen downstream.
     fn build_overview_chunk(&self, type_name: &str, overview: &TypeOverview<'_>) -> Chunk {
         let mut display_parts = Vec::new();
 

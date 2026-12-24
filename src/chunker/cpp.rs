@@ -488,6 +488,9 @@ impl<'a> ChunkCollector<'a> {
         chunks
     }
 
+    // All chunk builders in this file must leave `embedding: None` and
+    // `origin: ChunkOrigin::Project` (via `Default`); embedding and
+    // dependency tagging happen downstream.
     fn build_file_skeleton_chunk(&self) -> Chunk {
         let mut display_parts: Vec<String> = Vec::new();
         display_parts.push(format!("// {}", self.file_path.to_string_lossy()));

@@ -12,6 +12,10 @@ pub use cpp::CppChunker;
 pub use rust::RustChunker;
 
 /// Language-extensible chunking interface.
+///
+/// Invariant: chunkers must always leave `embedding: None` and
+/// `origin: ChunkOrigin::Project`; embedding and dependency tagging
+/// happen downstream.
 pub trait Chunker {
     fn chunk(&self, file_path: &Path, source: &str) -> Result<Vec<Chunk>>;
 }

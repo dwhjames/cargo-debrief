@@ -108,22 +108,27 @@ impl DaemonIpc {
         // Clean stale FIFOs first
         std::fs::remove_file(&req_path).ok();
         std::fs::remove_file(&resp_path).ok();
-        create_fifo(&req_path, 0o600).context("failed to create request FIFO")?;
+
+        // Create and open debrief.resp (and debrief.lock) BEFORE creating
+        // debrief.req, because debrief.req is `ready_indicator`: send_command
+        // opens debrief.resp with O_NONBLOCK before opening debrief.req, so
+        // exposing debrief.req first risks ENOENT (or zero-writer POLLHUP).
+        // Open FIFOs with O_RDWR to prevent open() from blocking and eliminate POLLHUP races.
         create_fifo(&resp_path, 0o600).context("failed to create response FIFO")?;
+        let resp_fd = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&resp_path)
+            .context("failed to open response FIFO")?;
         File::create(&lock_path).context("failed to create lock file")?;
 
-        // Open FIFOs with O_RDWR to prevent open() from blocking and eliminate POLLHUP races.
+        create_fifo(&req_path, 0o600).context("failed to create request FIFO")?;
         let req_fd = OpenOptions::new()
             .read(true)
             .write(true)
             .custom_flags(libc::O_NONBLOCK)
             .open(&req_path)
             .context("failed to open request FIFO")?;
-        let resp_fd = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(&resp_path)
-            .context("failed to open response FIFO")?;
 
         Ok(Self { req_fd, resp_fd })
     }
@@ -182,24 +187,17 @@ pub fn send_command(
         .context("failed to open lock file")?;
     flock_exclusive_timeout(&lock_file, Duration::from_secs(30))?;
 
-    // 2. Open req FIFO for writing
-    let mut req_fd = OpenOptions::new()
-        .write(true)
-        .open(&req_path)
-        .context("failed to open request FIFO")?;
-
-    // 3. Write request
-    write_message(&mut req_fd, &request)?;
-    drop(req_fd);
-
-    // 4. Open resp FIFO for reading (non-blocking initially for drain + poll)
+    // 2. Open resp FIFO for reading (non-blocking initially for drain + poll)
+    // and drain stale data from a previously crashed client. This must happen
+    // BEFORE writing the request: the daemon answers as soon as poll wakes on
+    // the request, so draining after the write can discard (or partially
+    // discard, desyncing framing) the live response.
     let resp_fd = OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NONBLOCK)
         .open(&resp_path)
         .context("failed to open response FIFO")?;
 
-    // 4a. Drain stale data from resp FIFO (from a previously crashed client)
     let mut drain_buf = [0u8; 4096];
     loop {
         // SAFETY: read on a valid fd with a stack-allocated buffer.
@@ -222,7 +220,18 @@ pub fn send_command(
         break; // EAGAIN (no data) or EOF
     }
 
-    // 5. Switch to blocking mode and loop reading responses.
+    // 3. Open req FIFO for writing and send the request. Assuming no prior
+    // in-flight request from a timed-out/crashed client (messages carry no
+    // correlation IDs), the daemon cannot reply until this write lands, so
+    // everything drained above was stale.
+    let mut req_fd = OpenOptions::new()
+        .write(true)
+        .open(&req_path)
+        .context("failed to open request FIFO")?;
+    write_message(&mut req_fd, &request)?;
+    drop(req_fd);
+
+    // 4. Switch to blocking mode and loop reading responses.
     // Progress keepalives reset the per-message deadline; the final response exits the loop.
     // `timeout` is the per-message deadline — the daemon sends Progress every 10s so any
     // value ≥ 30s gives ample margin.
@@ -397,5 +406,39 @@ mod tests {
         // PID 0 is the kernel; we shouldn't have permission to signal it.
         // PID u32::MAX is almost certainly not a real process.
         assert!(!process_alive(u32::MAX));
+    }
+
+    #[test]
+    fn send_command_drains_stale_response_bytes_before_write() {
+        use std::io::Write;
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut ipc = DaemonIpc::setup(dir.path()).unwrap();
+
+        // Pre-populate debrief.resp with >4096 stale bytes (spanning multiple
+        // drain_buf iterations) so framing would fail if not drained first.
+        let mut stale_writer = OpenOptions::new()
+            .write(true)
+            .open(dir.path().join("debrief.resp"))
+            .unwrap();
+        let stale = vec![b'X'; 8192];
+        stale_writer.write_all(&stale).unwrap();
+        drop(stale_writer);
+
+        let server = std::thread::spawn(move || {
+            let req = ipc.poll_request(2000).unwrap().expect("expected request");
+            assert!(matches!(req, DaemonRequest::Status));
+            ipc.send_response(&DaemonResponse::Ok {
+                message: "live".into(),
+            })
+            .unwrap();
+        });
+
+        let resp = send_command(dir.path(), DaemonRequest::Status, Duration::from_secs(2)).unwrap();
+        server.join().unwrap();
+        match resp {
+            DaemonResponse::Ok { message } => assert_eq!(message, "live"),
+            other => panic!("expected Ok(live), got: {other:?}"),
+        }
     }
 }

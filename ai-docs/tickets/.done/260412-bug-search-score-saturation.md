@@ -67,6 +67,7 @@ Capping sequence length below ~512 is clean at batch=64 with realistic mixed con
 - **B. Switch default backend to ort-cpu** (ONNX Runtime). Reference implementation, likely clean at 512. Cost: slower CPU embedding, ONNX model download, changes the GPU performance story. Needs verification.
 - **C. NaN guard + retry.** Detect NaN/degenerate embeddings after `embed_batch` and re-embed affected chunks at a safe length. Robust against backend bugs regardless of length; more code and a second embedding pass.
 - **D. Investigate/upgrade burn.** 0.21.0-pre.3 is a pre-release; the seq=512 Wgpu kernel bug may be fixed upstream. Fixes the root cause properly; biggest effort (upgrade + re-verify).
+- **E. Replace `burn` with `fastembed`.** A contributor offered this as a replacement for `burn`; see the prototype comparison at https://github.com/kang-sw/cargo-debrief/compare/master...dwhjames:cargo-debrief:refactor-embedding. The `fastembed` crate seemed to offer a good match to the needs of the project. The contributor also considered `embed_anything`. (PR #1 comment, 2026-12-21.)
 
 Regardless of option: the on-disk index contains NaN embeddings and must be rebuilt after the fix. Verify with `cargo test --test integration_network` (the `semantic_search_quality_smoke_test` failure has the same root cause) and a real query returning varied, relevant scores.
 
