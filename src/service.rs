@@ -1637,3 +1637,26 @@ impl DebriefService for Service {
             .await
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    #[tokio::test]
+    async fn set_embedding_model_rejects_unknown_model_before_any_io() {
+        let error = InProcessService::default()
+            .set_embedding_model(Path::new("/nonexistent"), "bogus-model", false)
+            .await
+            .expect_err("unknown model must fail");
+        let message = format!("{error:#}");
+        assert!(
+            message.contains("unknown embedding model"),
+            "error should name the failure: {message}"
+        );
+        assert!(
+            message.contains(ModelRegistry::DEFAULT_MODEL),
+            "error should name the known model: {message}"
+        );
+    }
+}

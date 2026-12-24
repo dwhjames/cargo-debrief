@@ -14,8 +14,8 @@ The former `wgpu` (burn) and `ort-cpu` (ONNX Runtime) profiles were removed by `
 
 ## Test Commands
 
-- Default offline suite: `CARGO_DEBRIEF_SKIP_NETWORK=1 cargo test` — skips the network integration tests and needs no model download.
-- Full suite: `cargo test` — additionally runs the network integration tests, which download the embedding model (~0.6B, `Qwen/Qwen3-Embedding-0.6B`) on first use and cache it in the HuggingFace cache (`HF_HOME`, else `FASTEMBED_CACHE_DIR`, else `~/.cache/huggingface/hub`).
+- Default offline suite: `cargo test` — the network integration tests are `#[ignore]`d and report as `ignored`, and need no model download.
+- Full suite: `cargo test -- --ignored` — additionally runs the `#[ignore]`d network integration tests, which download the embedding model (~0.6B, `Qwen/Qwen3-Embedding-0.6B`) on first use and cache it in the HuggingFace cache (`HF_HOME`, else `FASTEMBED_CACHE_DIR`, else `~/.cache/huggingface/hub`).
 
 ## Test Layers
 
@@ -23,7 +23,7 @@ The former `wgpu` (burn) and `ort-cpu` (ONNX Runtime) profiles were removed by `
 |---|---|
 | Unit | `src/*.rs` (`#[cfg(test)]` modules in each source file) |
 | Offline integration | `tests/integration.rs`, `tests/integration_multi_language_sources.rs` |
-| Network integration | `tests/integration_network.rs` (requires model download; skipped when `CARGO_DEBRIEF_SKIP_NETWORK=1`) |
+| Network integration | `tests/integration_network.rs` (requires model download; `#[ignore]`d, run with `cargo test -- --ignored`) |
 
 Run the offline suite by default. Run the network suite explicitly when a change touches embedding, model loading, or search quality.
 

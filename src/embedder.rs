@@ -17,8 +17,9 @@ impl ModelRegistry {
     }
 }
 
-/// Download coordinates for a model. fastembed owns the actual download
-/// and caching; this only records the repo and embedding parameters.
+/// Known model identity and embedding parameters. fastembed owns the
+/// actual download and caching; this only records the repo and
+/// embedding parameters.
 #[derive(Debug, Clone, Copy)]
 pub struct ModelSpec {
     /// Short user-facing name (e.g. "qwen3-embedding-0.6b").
@@ -98,33 +99,7 @@ impl Embedder {
             .embed(texts)
             .map_err(|error| anyhow::anyhow!("embedding failed: {error}"))?;
 
-        if embeddings.len() != texts.len() {
-            bail!(
-                "embed_batch returned {} vectors for {} input texts",
-                embeddings.len(),
-                texts.len()
-            );
-        }
-        for (index, embedding) in embeddings.iter().enumerate() {
-            if embedding.len() != self.embedding_dim {
-                bail!(
-                    "embedding {index} has dim {}, expected {}",
-                    embedding.len(),
-                    self.embedding_dim
-                );
-            }
-            if !embedding.iter().all(|value| value.is_finite()) {
-                bail!("embedding {index} contains a non-finite value");
-            }
-            let norm: f32 = embedding
-                .iter()
-                .map(|value| value * value)
-                .sum::<f32>()
-                .sqrt();
-            if (norm - 1.0).abs() > 1e-3 {
-                bail!("embedding {index} has norm {norm}, expected unit norm");
-            }
-        }
+        validate_embeddings(&embeddings, texts.len(), self.embedding_dim)?;
 
         Ok(embeddings)
     }
@@ -138,25 +113,84 @@ impl Embedder {
     }
 }
 
+/// Validate raw embedding output before it reaches the index: one
+/// vector per input text, each of the expected dim, finite, and unit
+/// norm (tolerance 1e-3). Pure so the rejection paths are unit-testable
+/// without loading the model.
+fn validate_embeddings(
+    embeddings: &[Vec<f32>],
+    expected_count: usize,
+    expected_dim: usize,
+) -> Result<()> {
+    if embeddings.len() != expected_count {
+        bail!(
+            "embed_batch returned {} vectors for {} input texts",
+            embeddings.len(),
+            expected_count
+        );
+    }
+    for (index, embedding) in embeddings.iter().enumerate() {
+        if embedding.len() != expected_dim {
+            bail!(
+                "embedding {index} has dim {}, expected {}",
+                embedding.len(),
+                expected_dim
+            );
+        }
+        if !embedding.iter().all(|value| value.is_finite()) {
+            bail!("embedding {index} contains a non-finite value");
+        }
+        let norm: f32 = embedding
+            .iter()
+            .map(|value| value * value)
+            .sum::<f32>()
+            .sqrt();
+        if (norm - 1.0).abs() > 1e-3 {
+            bail!("embedding {index} has norm {norm}, expected unit norm");
+        }
+    }
+    Ok(())
+}
+
 /// Point fastembed at the conventional HuggingFace cache when the user
 /// has not configured one. fastembed's `pull_from_hf` prefers `HF_HOME`
 /// (used as the cache root directly), then `FASTEMBED_CACHE_DIR`, then
 /// a relative `.fastembed_cache` in the CWD; the last option would
 /// split weights between the CLI's and the daemon's working
 /// directories, so materialize the default cache dir here instead.
+static CACHE_DIR_CONFIGURED: std::sync::Once = std::sync::Once::new();
+
 fn configure_cache_dir() {
-    if std::env::var_os("HF_HOME").is_some() || std::env::var_os("FASTEMBED_CACHE_DIR").is_some() {
-        return;
-    }
-    if let Some(home_dir) = dirs::home_dir() {
-        let default_cache = home_dir.join(".cache").join("huggingface").join("hub");
-        // SAFETY: called from `Embedder::load` before the first
-        // `from_hf`; no other thread reads these env vars concurrently
-        // at this point in process startup.
-        unsafe {
-            std::env::set_var("FASTEMBED_CACHE_DIR", default_cache);
+    CACHE_DIR_CONFIGURED.call_once(|| {
+        if explicit_cache_env_is_set(
+            std::env::var_os("HF_HOME").as_deref(),
+            std::env::var_os("FASTEMBED_CACHE_DIR").as_deref(),
+        ) {
+            return;
         }
-    }
+        if let Some(home_dir) = dirs::home_dir() {
+            let default_cache = home_dir.join(".cache").join("huggingface").join("hub");
+            // SAFETY: this mutation runs at most once (guarded by
+            // `CACHE_DIR_CONFIGURED`), before any `from_hf` via this
+            // function, and no crate code reads these env vars.
+            unsafe {
+                std::env::set_var("FASTEMBED_CACHE_DIR", default_cache);
+            }
+        }
+    });
+}
+
+/// Whether either cache env var is set to a non-empty value. Empty
+/// strings fall through to the next precedence level instead of
+/// being passed to fastembed as an empty path.
+fn explicit_cache_env_is_set(
+    hf_home: Option<&std::ffi::OsStr>,
+    fastembed_cache_dir: Option<&std::ffi::OsStr>,
+) -> bool {
+    [hf_home, fastembed_cache_dir]
+        .into_iter()
+        .flatten()
+        .any(|value| !value.is_empty())
 }
 
 #[cfg(test)]
@@ -175,50 +209,62 @@ mod tests {
     }
 
     #[test]
+    fn explicit_cache_env_is_set_requires_non_empty_value() {
+        use std::ffi::OsStr;
+        assert!(explicit_cache_env_is_set(Some(OsStr::new("/homes")), None));
+        assert!(explicit_cache_env_is_set(None, Some(OsStr::new("/cache"))));
+        assert!(!explicit_cache_env_is_set(None, None));
+        assert!(!explicit_cache_env_is_set(Some(OsStr::new("")), None));
+        assert!(!explicit_cache_env_is_set(
+            Some(OsStr::new("")),
+            Some(OsStr::new(""))
+        ));
+        assert!(explicit_cache_env_is_set(
+            Some(OsStr::new("")),
+            Some(OsStr::new("/cache"))
+        ));
+    }
+
+    #[test]
     fn model_registry_lookup_unknown() {
         assert!(ModelRegistry::lookup("not-a-model").is_none());
         assert!(ModelRegistry::lookup("retired-model-v1").is_none());
+        // The pre-refactor default, stored in existing user configs:
+        // must fail lookup loudly rather than silently reuse a Qwen3 index.
+        assert!(ModelRegistry::lookup("nomic-embed-text-v1.5").is_none());
     }
 
-    #[tokio::test]
-    #[ignore]
-    async fn embed_batch_returns_normalized_vectors() {
-        let embedder = Embedder::load(ModelRegistry::DEFAULT_MODEL)
-            .await
-            .expect("failed to load embedder");
-
-        let texts = [
-            "fn main() { println!(\"hello\"); }",
-            "struct Foo { x: i32 }",
-        ];
-        let embeddings = embedder.embed_batch(&texts).expect("embed failed");
-
-        assert_eq!(embeddings.len(), 2);
-        for emb in &embeddings {
-            assert_eq!(emb.len(), 1024, "embedding dim should be 1024");
-            assert!(
-                emb.iter().all(|v| v.is_finite()),
-                "embedding should contain only finite values"
-            );
-            let norm: f32 = emb.iter().map(|v| v * v).sum::<f32>().sqrt();
-            assert!(
-                (norm - 1.0).abs() < 1e-5,
-                "vector should be L2-normalized, got norm={norm}"
-            );
-        }
+    #[test]
+    fn validate_embeddings_accepts_unit_norm_vectors() {
+        let embeddings = vec![vec![1.0, 0.0], vec![0.0, 1.0]];
+        assert!(validate_embeddings(&embeddings, 2, 2).is_ok());
     }
 
-    #[tokio::test]
-    #[ignore]
-    async fn embed_batch_truncates_long_input() {
-        let embedder = Embedder::load(ModelRegistry::DEFAULT_MODEL)
-            .await
-            .expect("failed to load embedder");
-
-        // 1200 tokens worth of text (beyond max_length=1024), should not panic
-        let long_text = "token ".repeat(1200);
-        let result = embedder.embed(&long_text);
-        assert!(result.is_ok(), "long input should not panic: {:?}", result);
-        assert_eq!(result.unwrap().len(), 1024);
+    #[test]
+    fn validate_embeddings_rejects_wrong_count() {
+        let embeddings = vec![vec![1.0, 0.0]];
+        assert!(validate_embeddings(&embeddings, 2, 2).is_err());
     }
+
+    #[test]
+    fn validate_embeddings_rejects_wrong_dim() {
+        let embeddings = vec![vec![1.0, 0.0, 0.0]];
+        assert!(validate_embeddings(&embeddings, 1, 2).is_err());
+    }
+
+    #[test]
+    fn validate_embeddings_rejects_non_finite_value() {
+        let embeddings = vec![vec![f32::NAN, 0.0]];
+        assert!(validate_embeddings(&embeddings, 1, 2).is_err());
+    }
+
+    #[test]
+    fn validate_embeddings_rejects_non_unit_norm() {
+        let embeddings = vec![vec![2.0, 0.0]];
+        assert!(validate_embeddings(&embeddings, 1, 2).is_err());
+    }
+
+    // Model-dependent tests (normalization, truncation) live in
+    // tests/integration_network.rs as #[ignore]d tests, run with
+    // `cargo test -- --ignored`.
 }

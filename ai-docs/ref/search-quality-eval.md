@@ -208,3 +208,115 @@ Notes:
   No evidence the `Instruct:` prompt is wrong — prompt unchanged.
 - Fewer chunks than the nomic run (2,009 vs 3,070): chunker
   behaviour changed since April, not an embedder effect.
+
+## Run: 2026-12-24 — Qwen3-Embedding-0.6B via fastembed (re-run of 2026-12-20 gate)
+
+Model: Qwen/Qwen3-Embedding-0.6B (fastembed 8.0.0, candle/Metal,
+F32, max_length 1024, dim 1024), snapshot
+`97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3` (same as the
+2026-12-20 run). Queries use the `Instruct:` prefix (documents bare).
+Ripgrep pinned at commit `3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f`.
+Index: 2,009 chunks, 105 files (rebuilt with
+`CARGO_DEBRIEF_NO_DAEMON=1 cargo-debrief rebuild-index` from
+`test-repos/ripgrep/`; identical chunk/file counts to the
+2026-12-20 run). Rebuild throughput: 2,009 chunks in 1m01s
+(~33 chunks/s, Metal, batch 64, max_length 1024) — consistent
+with the spike harness figure of 38.56 chunks/s at max_length 1024. This run records the full per-result top-3
+(rank, score, file, symbol) that the 2026-12-20 run omitted.
+
+Judgments: 2 = relevant, 1 = tangential, 0 = irrelevant.
+
+### S1 — `Searcher` (top-1 > 0.85)
+
+| Rank | Score | File | Symbol | Judgment |
+|------|-------|------|--------|----------|
+| 1 | 0.8939 | crates/searcher/src/searcher/mod.rs:611-1095 | `pub struct Searcher` | 2 |
+| 2 | 0.6490 | crates/core/flags/hiargs.rs:731-769 | `impl HiArgs` | 1 |
+| 3 | 0.6417 | crates/searcher/src/searcher/mod.rs:300-601 | `pub struct SearcherBuilder` | 2 |
+
+Top-3 relevance 2/3 — **pass** (top-1 0.8939 > 0.85).
+
+### S2 — `BufReader` (top-1 < 0.55, no false confidence)
+
+| Rank | Score | File | Symbol | Judgment |
+|------|-------|------|--------|----------|
+| 1 | 0.5320 | crates/searcher/src/line_buffer.rs:207-285 | `pub(crate) struct LineBufferReader` | 1 |
+| 2 | 0.5145 | crates/searcher/src/line_buffer.rs:218-224 | `impl LineBufferReader` | 1 |
+| 3 | 0.4681 | crates/searcher/src/searcher/mod.rs:1041-1094 | `impl Searcher` | 0 |
+
+Top-3 relevance 0/3 — **pass** (top-1 0.5320 < 0.55).
+
+### T1 — `ignore rules and gitignore` (relevance >= 2/3)
+
+| Rank | Score | File | Symbol | Judgment |
+|------|-------|------|--------|----------|
+| 1 | 0.7401 | crates/ignore/src/dir.rs:1229-1239 | `fn gitignore()` | 2 |
+| 2 | 0.7086 | crates/ignore/src/overrides.rs:236-246 | `fn gitignore()` | 2 |
+| 3 | 0.6747 | crates/ignore/benches/workloads.rs:325-348 | `fn match_python_gitignore` | 1 |
+
+Top-3 relevance 2/3 — **pass**.
+
+### T2 — `file searching and filtering` (relevance >= 2/3)
+
+| Rank | Score | File | Symbol | Judgment |
+|------|-------|------|--------|----------|
+| 1 | 0.5296 | crates/grep/examples/simplegrep.rs:31-68 | `fn search` | 2 |
+| 2 | 0.5268 | crates/core/flags/defs.rs:1990-2036 | `struct File` | 1 |
+| 3 | 0.5239 | crates/core/main.rs:106-154 | `fn search` | 2 |
+
+Top-3 relevance 2/3 — **pass**. Note: top-1 score (0.5296) and rank-2
+hit (`struct File` in defs.rs) differ slightly from the 2026-12-20
+run (top-1 0.5441, `struct Filter` in walk.rs) on the same snapshot
+and chunk counts — HNSW/index-build nondeterminism, not model
+drift. Relevance and pass outcome are unchanged.
+
+### T3 — `printer output formatting` (relevance >= 1/3)
+
+| Rank | Score | File | Symbol | Judgment |
+|------|-------|------|--------|----------|
+| 1 | 0.5398 | crates/core/search.rs:202-221 | `pub(crate) enum Printer` | 2 |
+| 2 | 0.4438 | crates/core/flags/defs.rs:3024-3134 | `impl Flag for HyperlinkFormat` | 1 |
+| 3 | 0.4401 | crates/printer/src/standard.rs:1800-4014 | `fn printer_contents` | 2 |
+
+Top-3 relevance 2/3 — **pass**.
+
+### R1 — `command line argument parsing` (relevance >= 1/3)
+
+| Rank | Score | File | Symbol | Judgment |
+|------|-------|------|--------|----------|
+| 1 | 0.5747 | crates/core/flags/defs.rs:3944-3956 | `fn test_line_number` | 0 |
+| 2 | 0.5731 | crates/core/flags/parse.rs:220-292 | `impl Parser` | 2 |
+| 3 | 0.5631 | crates/core/flags/parse.rs:63-112 | `fn parse_low` | 2 |
+
+Top-3 relevance 2/3 — **pass**.
+
+### R2 — `parallel directory walking` (relevance >= 1/3)
+
+| Rank | Score | File | Symbol | Judgment |
+|------|-------|------|--------|----------|
+| 1 | 0.5936 | crates/ignore/src/walk.rs:1454-1587 | `pub struct WalkParallel` | 2 |
+| 2 | 0.5880 | crates/ignore/examples/walk.rs:4-49 | `fn main` | 1 |
+| 3 | 0.5780 | crates/ignore/src/walk.rs:2313-2327 | `fn walk_collect_parallel` | 2 |
+
+Top-3 relevance 2/3 — **pass**.
+
+### G1 — `regex pattern matching` (relevance >= 1/3)
+
+| Rank | Score | File | Symbol | Judgment |
+|------|-------|------|--------|----------|
+| 1 | 0.6224 | crates/core/search.rs:192-196 | `pub(crate) enum PatternMatcher` | 2 |
+| 2 | 0.6017 | crates/regex/src/matcher.rs:366-506 | `pub struct RegexMatcher` | 2 |
+| 3 | 0.5922 | crates/searcher/src/testutil.rs:31-37 | `impl RegexMatcher` | 2 |
+
+Top-3 relevance 3/3 — **pass**.
+
+Aggregate:
+- Overall relevance: 15/24 (62.5%)
+- Symbol accuracy: 2/2
+- Semantic accuracy: 4/4
+- Structural accuracy: 2/2
+
+Notes:
+- Reproduces the 2026-12-20 outcome exactly at aggregate level:
+  8/8 pass, 15/24 overall, identical top-1 scores except T2
+  (see note above). Prompt unchanged.

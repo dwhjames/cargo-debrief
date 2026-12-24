@@ -218,6 +218,17 @@ mod tests {
     }
 
     #[test]
+    fn query_instruction_matches_spike_verified_string() {
+        // Spike-verified prompt (ticket 261220, Resolved Questions §2),
+        // including the space after `Query:` — the model-card template
+        // drops it and was deliberately rejected.
+        assert_eq!(
+            QUERY_INSTRUCTION,
+            "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery: "
+        );
+    }
+
+    #[test]
     fn build_empty_index() {
         let index = SearchIndex::build(vec![]).unwrap();
         let results = index.search_by_vector(&[1.0, 0.0, 0.0], None, 5).unwrap();
